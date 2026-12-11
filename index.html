@@ -33,6 +33,15 @@ label{font-weight:bold;display:block;margin-top:10px}
 .small-chinese{display:block;font-size:12px;color:#dcecff;margin-top:5px;font-weight:normal;line-height:1.4}
 .status{background:#e3f6ff;padding:12px;border-radius:10px;margin:10px 0;overflow-wrap:anywhere}
 .room-code{text-align:center;font-size:clamp(32px,7vw,48px);font-weight:bold;letter-spacing:7px;color:#5687ff}
+.qr-panel{display:flex;flex-direction:column;align-items:center;gap:10px;padding:18px;background:#f7fbff;border:2px dashed #8bb8f0;border-radius:16px;margin:14px auto;max-width:340px;text-align:center}
+#roomQr{width:240px;min-height:240px;background:white;padding:10px;border-radius:12px;display:grid;place-items:center}
+#roomQr img,#roomQr canvas{max-width:100%;height:auto}
+.scan-row{display:flex;align-items:stretch;gap:8px}
+.scan-row input{flex:1;min-width:0}
+.camera-btn{width:58px;min-width:58px;margin:7px 0;padding:8px;font-size:24px;background:#20b883}
+#qrReader{width:100%;max-width:440px;margin:12px auto;border:2px solid #8bb8f0;border-radius:12px;overflow:hidden}
+#scanStatus{text-align:center;font-size:13px;color:#607080;margin:8px 0}
+.join-hint{text-align:center;background:#e9f8f1;padding:10px;border-radius:10px;color:#246b53;font-size:14px}
 .stats{display:flex;gap:12px;flex-wrap:wrap}
 .stat{background:#eaf3ff;padding:12px;border-radius:10px}
 .prompt{font-size:clamp(20px,3vw,27px);font-weight:bold;text-align:center;background:#fff3b8;color:#3b4660;padding:16px;border-radius:12px}
@@ -114,9 +123,13 @@ label{font-weight:bold;display:block;margin-top:10px}
 <section id="teacherRoom" class="hidden">
 <div class="panel">
 <h2>🎯 Your Room</h2>
-<p>Students, enter this room code:</p>
-<div class="room-code" id="roomCode">------</div>
-<button class="gray" onclick="copyRoomCode()">COPY ROOM CODE</button>
+<p style="text-align:center">Students: click STUDENT, enter your name, then scan this QR code.</p>
+<div class="qr-panel">
+  <strong>📷 SCAN TO JOIN</strong>
+  <div id="roomQr"><span class="small">Your room QR code will appear here.</span></div>
+  <div class="small">請掃描 QR Code 加入活動</div>
+  <button class="gray" onclick="downloadRoomQr()">⬇️ DOWNLOAD QR CODE</button>
+</div>
 <button class="purple" onclick="toggleSettings()">⚙️ SETTINGS</button>
 <button class="gray" onclick="goHome()">🏠 HOME</button>
 <div id="teacherStatus" class="status">Waiting for students...</div>
@@ -161,12 +174,15 @@ label{font-weight:bold;display:block;margin-top:10px}
 
 <section id="studentSetup" class="panel hidden">
 <h2>✏️ Join the Drawing Room</h2>
-<label>Your name or team name</label>
-<input id="studentName" placeholder="Enter your name">
-<label>Room code</label>
-<input id="joinCode" placeholder="Enter room code" maxlength="6" style="text-transform:uppercase">
-<button class="green" onclick="joinRoom()">JOIN ROOM</button>
-<button class="gray" onclick="goHome()">🏠 HOME</button>
+<label for="studentName">Your name or team name</label>
+<div class="scan-row">
+  <input id="studentName" placeholder="Enter your name" autocomplete="name">
+  <button class="camera-btn" type="button" onclick="startQrScanner()" aria-label="Scan teacher QR code" title="Scan QR code">📷</button>
+</div>
+<p class="join-hint">1. Type your name. 2. Tap the camera. 3. Scan your teacher's QR code.</p>
+<div id="scanStatus">Ready to scan your teacher's QR code.</div>
+<div id="qrReader" class="hidden"></div>
+<button class="gray" onclick="stopQrScanner();goHome()">🏠 HOME</button>
 </section>
 
 <section id="studentDrawing" class="hidden">
@@ -215,6 +231,9 @@ label{font-weight:bold;display:block;margin-top:10px}
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script>
 // BACKGROUND MUSIC
 let musicContext=null;
@@ -261,14 +280,14 @@ $("soundBtn").textContent="🔇 MUSIC OFF";
 
 // FIREBASE CONFIGURATION
 const firebaseConfig={
-apiKey:"AIzaSyCQsoC3mYX8n9OPt0ReBCkiX9pMg9YxE34",
-authDomain:"drawing-reveal.firebaseapp.com",
-databaseURL:"https://drawing-reveal-default-rtdb.asia-southeast1.firebasedatabase.app",
-projectId:"drawing-reveal",
-storageBucket:"drawing-reveal.firebasestorage.app",
-messagingSenderId:"120401215529",
-appId:"1:120401215529:web:a3f17cb8fe0c6ea8765c38",
-measurementId:"G-NFWGH0J75B"
+apiKey:"AIzaSyDYDDStrvVF04cKr4_eq-BfxHBilmmh1e0",
+authDomain:"seasons-drawing.firebaseapp.com",
+databaseURL:"https://seasons-drawing-default-rtdb.asia-southeast1.firebasedatabase.app",
+projectId:"seasons-drawing",
+storageBucket:"seasons-drawing.firebasestorage.app",
+messagingSenderId:"447362950350",
+appId:"1:447362950350:web:048d500ae8215f78fddc9f",
+measurementId:"G-QE01RHTFLY"
 };
 
 // SEASONS
@@ -282,6 +301,10 @@ const seasons=[
 
 // GAME VARIABLES
 let db=null;
+let auth=null;
+let authUser=null;
+let firebaseReadyPromise=null;
+let qrScanner=null;
 let room="";
 let studentId="";
 let studentName="";
@@ -320,6 +343,7 @@ $(id).classList.remove("hidden");
 }
 function goHome(){showPage("home");}
 function studentGoHome(){
+stopQrScanner();
 if(db&&room&&studentId)db.ref(`rooms/${room}/students/${studentId}`).remove().catch(()=>{});
 studentId="";
 studentName="";
@@ -342,38 +366,45 @@ t=Math.max(0,Math.floor(t));
 return String(Math.floor(t/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0");
 }
 
-// FIREBASE INITIALIZATION
-function initFirebase(){
+// FIREBASE INITIALIZATION + ANONYMOUS AUTHENTICATION
+async function initFirebase(){
 try{
 if(typeof firebase==="undefined")throw Error("Firebase SDK failed to load");
 if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);
 db=firebase.database();
-$("firebaseStatus").textContent="Connecting...";
+auth=firebase.auth();
+$("firebaseStatus").textContent="Connecting to Firebase...";
+await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+let credential=auth.currentUser?{user:auth.currentUser}:await auth.signInAnonymously();
+authUser=credential.user;
+await authUser.getIdToken(true);
 db.ref(".info/serverTimeOffset").on("value",s=>{
 serverTimeOffset=Number(s.val())||0;
-if(!serverTimeReady){
-serverTimeReady=true;
-if(resolveServerTimeReady){resolveServerTimeReady();resolveServerTimeReady=null;}
-}
+if(!serverTimeReady){serverTimeReady=true;if(resolveServerTimeReady){resolveServerTimeReady();resolveServerTimeReady=null;}}
 });
 db.ref(".info/connected").on("value",s=>{
-$("firebaseStatus").textContent=s.val()?"🟢 Connected to Firebase":"🟠 Connecting...";
+$("firebaseStatus").textContent=s.val()?"🟢 Connected to Firebase — signed in":"🟠 Connecting to Firebase...";
 });
+return authUser;
 }catch(e){
-db=null;
+db=null;authUser=null;
 $("firebaseStatus").textContent="🔴 Firebase error: "+e.message;
 console.error(e);
+throw e;
 }
 }
 function genCode(){return Math.random().toString(36).slice(2,8).toUpperCase();}
 
 // CREATE ROOM
 async function createRoom(){
-if(!db){alert("Firebase isn't connected yet.");return;}
+if(!firebaseReadyPromise){alert("Firebase is still starting. Please wait a moment.");return;}
 $("createBtn").disabled=true;
 try{
+await firebaseReadyPromise;
+if(!db||!authUser)throw Error("Firebase authentication is not ready.");
 room=genCode();
 await db.ref(`rooms/${room}`).set({
+teacherUid:authUser.uid,
 createdAt:firebase.database.ServerValue.TIMESTAMP,
 status:"waiting",
 revealed:false,
@@ -386,7 +417,7 @@ endsAt:0,
 roundId:0,
 roundIndex:-1
 });
-$("roomCode").textContent=room;
+renderRoomQr(room);
 currentDuration=60;
 roundIndex=-1;
 roundId=0;
@@ -401,8 +432,65 @@ $("advanceBtn").textContent="▶ START SEASONS GAME";
 $("stopBtn").disabled=true;
 showPage("teacherRoom");
 listenTeacherRoom();
-}catch(e){alert("Room creation failed: "+e.message);}
+}catch(e){alert("Room creation failed: "+e.message);console.error(e);}
 $("createBtn").disabled=false;
+}
+
+// QR CODE DISPLAY — the QR contains only the room code, not private data.
+// Camera scanning requires HTTPS (for example, GitHub Pages) and browser camera permission.
+function renderRoomQr(code){
+const target=$("roomQr");
+target.innerHTML="";
+if(typeof QRCode==="undefined"){
+target.textContent="QR library could not load. Refresh and try again.";
+return;
+}
+new QRCode(target,{text:code,width:240,height:240,colorDark:"#172033",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.H});
+}
+function downloadRoomQr(){
+const target=$("roomQr");
+const img=target.querySelector("img");
+const canvas=target.querySelector("canvas");
+const url=img?img.src:(canvas?canvas.toDataURL("image/png"):null);
+if(!url){alert("QR code is not ready yet.");return;}
+const a=document.createElement("a");a.href=url;a.download=`seasons-room-${room}-QR.png`;a.click();
+}
+
+// STUDENT QR SCANNER
+async function startQrScanner(){
+const name=$("studentName").value.trim();
+if(!name){alert("Please type your name first.");$("studentName").focus();return;}
+if(!window.isSecureContext){alert("Camera scanning needs a secure HTTPS website. Please open your GitHub Pages link.");return;}
+if(typeof Html5Qrcode==="undefined"){alert("QR scanner could not load. Please refresh the page and try again.");return;}
+const reader=$("qrReader");
+reader.classList.remove("hidden");
+$("scanStatus").textContent="Allow camera access, then point the camera at your teacher's QR code.";
+try{
+if(!qrScanner)qrScanner=new Html5Qrcode("qrReader");
+await qrScanner.start({facingMode:"environment"},{fps:10,qrbox:{width:220,height:220}},async decodedText=>{
+const scanned=String(decodedText||"").trim().toUpperCase();
+if(!/^[A-Z0-9]{6}$/.test(scanned)){
+$("scanStatus").textContent="That doesn't look like a Seasons room QR code. Please scan your teacher's QR code.";
+return;
+}
+await stopQrScanner();
+$("scanStatus").textContent="QR scanned! Joining your room...";
+await joinRoom(scanned);
+},()=>{});
+}catch(e){
+reader.classList.add("hidden");
+$("scanStatus").textContent="Camera could not start: "+(e.message||e);
+alert("Camera could not start. Check browser camera permission and try again.");
+}
+}
+async function stopQrScanner(){
+if(qrScanner){
+try{if(qrScanner.isScanning)await qrScanner.stop();}catch(e){console.warn("Scanner stop:",e);}
+try{await qrScanner.clear();}catch(e){}
+qrScanner=null;
+}
+const reader=$("qrReader");
+if(reader)reader.classList.add("hidden");
 }
 
 // TEACHER ROOM LISTENERS
@@ -530,77 +618,79 @@ if(timerInterval)clearInterval(timerInterval);
 timerInterval=setInterval(tick,200);
 }
 
-// STUDENT JOIN ROOM
-async function joinRoom(){
-if(!db){alert("Firebase is not connected.");return;}
+// STUDENT JOIN ROOM — the room code comes from the scanned QR code.
+async function joinRoom(scannedRoomCode){
+if(!firebaseReadyPromise){alert("Firebase is still starting. Please wait a moment.");return;}
 studentName=$("studentName").value.trim();
-room=$("joinCode").value.trim().toUpperCase();
-if(!studentName||!room){alert("Enter your name and room code.");return;}
+room=String(scannedRoomCode||"").trim().toUpperCase();
+if(!studentName){alert("Please enter your name first.");return;}
+if(!/^[A-Z0-9]{6}$/.test(room)){alert("Please scan your teacher's Seasons QR code.");return;}
 try{
-let ref=db.ref(`rooms/${room}`);
-let s=await ref.once("value");
-if(!s.exists()){alert("Room not found. Check the room code.");return;}
-studentId=db.ref(`rooms/${room}/students`).push().key;
-await db.ref(`rooms/${room}/students/${studentId}`).set({
-name:studentName,
-joinedAt:firebase.database.ServerValue.TIMESTAMP
-});
-db.ref(`rooms/${room}/students/${studentId}`).onDisconnect().remove();
+await firebaseReadyPromise;
+if(!db||!authUser)throw Error("Firebase authentication is not ready.");
+studentId=authUser.uid;
+const studentRef=db.ref(`rooms/${room}/students/${studentId}`);
+await studentRef.set({name:studentName,joinedAt:firebase.database.ServerValue.TIMESTAMP});
+studentRef.onDisconnect().remove();
 showPage("studentDrawing");
 submitted=false;
 autoSubmitted=false;
 studentReady=false;
 lastRoundActive=false;
+roundId=0;
 $("readyOverlay").classList.remove("hidden");
 $("handsOverlay").classList.add("hidden");
 $("submitBtn").disabled=true;
 setTimeout(()=>setupCanvas(false),180);
 listenStudentRoom();
 listenReveal();
-}catch(e){alert("Join failed: "+e.message);}
+}catch(e){
+studentId="";
+console.error(e);
+alert("Could not join this room. Please check that your teacher has created the room and scan the QR code again. Details: "+e.message);
+}
 }
 
-// STUDENT ROOM LISTENER
+// STUDENT ROOM LISTENER — students read only game-state fields, not hidden drawings.
 function listenStudentRoom(){
-db.ref(`rooms/${room}`).on("value",s=>{
-let v=s.val();
-if(!v)return;
-let incoming=Number(v.roundId)||0;
-let newRound=incoming!==roundId&&incoming!==0;
-const wasActive=roundActive;
-roundEndsAt=Number(v.endsAt)||0;
-roundActive=!!v.roundActive;
-currentDuration=Number(v.duration)||60;
-$("studentPrompt").innerHTML=v.prompt||"Draw something!";
-roundIndex=Number(v.roundIndex);
-if(roundIndex>=0&&roundIndex<seasons.length){
-let r=seasons[roundIndex];
-$("studentSeason").textContent=`ROUND ${roundIndex+1}: ${r.name} / ${r.chinese}`;
-$("studentPrompt").innerHTML=`${r.prompt}<span class="chinese">${r.translation}</span>`;
-}
+const base=`rooms/${room}`;
+db.ref(`${base}/roundId`).on("value",s=>{
+const incoming=Number(s.val())||0;
+const newRound=incoming!==roundId&&incoming!==0;
 if(newRound){
 roundId=incoming;
-submitted=false;
-autoSubmitted=false;
-studentReady=true;
+submitted=false;autoSubmitted=false;studentReady=true;
 $("readyOverlay").classList.add("hidden");
 $("handsOverlay").classList.add("hidden");
 $("message").textContent="";
-clearCanvas();
-setTool("pencil");
-$("submitBtn").disabled=false;
+clearCanvas();setTool("pencil");
+$("submitBtn").disabled=!roundActive;
 $("studentStatus").textContent="Your turn! Start drawing.";
 }
+});
+db.ref(`${base}/roundActive`).on("value",s=>{
+const wasActive=roundActive;
+roundActive=!!s.val();
 if(wasActive&&!roundActive&&roundId!==0)autoSubmitDrawing();
-if(submitted){
-$("handsOverlay").classList.remove("hidden");
-$("submitBtn").disabled=true;
-}
+if(submitted){$("handsOverlay").classList.remove("hidden");$("submitBtn").disabled=true;}
+else $("submitBtn").disabled=!(roundActive&&studentReady);
 if(roundActive)$("readyOverlay").classList.add("hidden");
-if(!roundActive)$("submitBtn").disabled=true;
-else if(studentReady&&!submitted)$("submitBtn").disabled=false;
 updateTimer();
-lastRoundActive=roundActive;
+});
+db.ref(`${base}/endsAt`).on("value",s=>{roundEndsAt=Number(s.val())||0;updateTimer();});
+db.ref(`${base}/duration`).on("value",s=>{currentDuration=Number(s.val())||60;updateTimer();});
+db.ref(`${base}/prompt`).on("value",s=>{$("studentPrompt").textContent=s.val()||"Draw something!";});
+db.ref(`${base}/roundIndex`).on("value",s=>{
+const i=Number(s.val());
+if(i>=0&&i<seasons.length){
+roundIndex=i;const r=seasons[i];
+$("studentSeason").textContent=`ROUND ${i+1}: ${r.name} / ${r.chinese}`;
+$("studentPrompt").innerHTML=`${r.prompt}<span class="chinese">${r.translation}</span>`;
+}
+});
+db.ref(`${base}/status`).on("value",s=>{
+const status=s.val()||"waiting";
+if(status==="waiting")$("studentStatus").textContent="Waiting for teacher...";
 });
 }
 
@@ -842,7 +932,7 @@ if(!$("studentDrawing").classList.contains("hidden"))setupCanvas(true);
 });
 
 // START FIREBASE
-initFirebase();
+firebaseReadyPromise=initFirebase();
 </script>
 </body>
 </html>
